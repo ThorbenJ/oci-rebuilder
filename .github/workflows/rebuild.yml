@@ -1,0 +1,131 @@
+name: Rebuild
+
+on:
+  workflow_dispatch:
+    inputs:
+      image:
+        description: 'Image name (empty = all images/*.sh)'
+        required: false
+        type: string
+        default: ''
+      ref:
+        description: 'Override PROJECT_REF'
+        required: false
+        type: string
+        default: ''
+      latest:
+        description: 'Also tag latest'
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  discover:
+    runs-on: ubuntu-24.04
+    outputs:
+      build: ${{ steps.matrix.outputs.build }}
+      merge: ${{ steps.matrix.outputs.merge }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: matrix
+        env:
+          IMAGE: ${{ inputs.image }}
+          REF_OVERRIDE: ${{ inputs.ref }}
+          TAG_LATEST: ${{ inputs.latest }}
+          OWNER: ${{ github.repository_owner }}
+        run: bash scripts/matrix.sh
+
+  build:
+    needs: discover
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.build) }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: ${{ matrix.timeout_minutes }}
+    steps:
+      - name: Clone upstream
+        env:
+          GIT_TERMINAL_PROMPT: '0'
+        run: git clone --depth 1 --branch "${{ matrix.ref }}" "${{ matrix.git }}" src
+
+      - name: Upstream sha
+        id: rev
+        run: echo "sha=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: src/${{ matrix.context }}
+          file: src/${{ matrix.context }}/${{ matrix.dockerfile }}
+          platforms: ${{ matrix.platform }}
+          build-args: ${{ matrix.build_args }}
+          provenance: false
+          sbom: false
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}
+            org.opencontainers.image.version=${{ matrix.tag }}
+            org.opencontainers.image.title=${{ matrix.name }}
+            rebuild.upstream=${{ matrix.git }}
+          outputs: type=image,name=${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
+          cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.platform_pair }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.platform_pair }}
+
+      - name: Export digest
+        run: |
+          mkdir -p /tmp/digests
+          digest='${{ steps.build.outputs.digest }}'
+          touch "/tmp/digests/${digest#sha256:}"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digests-${{ matrix.name }}-${{ matrix.platform_pair }}
+          path: /tmp/digests/*
+          if-no-files-found: error
+          retention-days: 1
+
+  merge:
+    needs: [discover, build]
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.discover.outputs.merge) }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: digests-${{ matrix.name }}-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Create tags
+        working-directory: /tmp/digests
+        run: |
+          tags=(-t "${{ matrix.image }}:${{ matrix.tag }}")
+          if [[ "${{ matrix.latest }}" == true ]]; then
+              tags+=(-t "${{ matrix.image }}:latest")
+          fi
+          # shellcheck disable=SC2046
+          docker buildx imagetools create "${tags[@]}" \
+              $(printf '${{ matrix.image }}@sha256:%s ' *)
