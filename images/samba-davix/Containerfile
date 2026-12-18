@@ -1,0 +1,26 @@
+# Overlay vfs_davix release tarball onto official samba-server.
+ARG BASE
+FROM ${BASE}
+
+ARG OVERLAY_URL
+ARG OVERLAY_SHA256
+
+USER root
+RUN set -eux; \
+    curl -fsSL -o /tmp/overlay.tar.gz "$OVERLAY_URL"; \
+    echo "${OVERLAY_SHA256}  /tmp/overlay.tar.gz" | sha256sum -c -; \
+    tar -C / -xzf /tmp/overlay.tar.gz; \
+    rm /tmp/overlay.tar.gz; \
+    if [ -e /usr/lib/libdavix+.so ] && [ ! -e /usr/lib64/libdavix+.so ]; then \
+      mkdir -p /usr/lib64/pkgconfig /usr/lib64/samba/vfs; \
+      cp -a /usr/lib/libdavix+* /usr/lib64/; \
+      if [ -d /usr/lib/samba/vfs ]; then cp -a /usr/lib/samba/vfs/. /usr/lib64/samba/vfs/; fi; \
+    fi; \
+    dnf -y install openssl3-libs libxml2_2.13; \
+    dnf clean all; \
+    ldconfig; \
+    mkdir -p /var/cache/vfs-davix; \
+    chmod 1777 /var/cache/vfs-davix; \
+    test -f /usr/lib64/samba/vfs/davix.so; \
+    ldd /usr/lib64/samba/vfs/davix.so | tee /tmp/ldd.out; \
+    if grep -q 'not found' /tmp/ldd.out; then exit 1; fi

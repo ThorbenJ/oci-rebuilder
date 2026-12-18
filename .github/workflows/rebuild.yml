@@ -9,7 +9,7 @@ on:
         type: string
         default: ''
       ref:
-        description: 'Override PROJECT_REF'
+        description: 'Override PROJECT_REF (rebuild kind only)'
         required: false
         type: string
         default: ''
@@ -48,14 +48,75 @@ jobs:
     runs-on: ${{ matrix.runner }}
     timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
+      - uses: actions/checkout@v4
+
       - name: Clone upstream
+        if: matrix.kind == 'rebuild'
         env:
           GIT_TERMINAL_PROMPT: '0'
         run: git clone --depth 1 --branch "${{ matrix.ref }}" "${{ matrix.git }}" src
 
-      - name: Upstream sha
+      - name: Revision
         id: rev
-        run: echo "sha=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+        run: |
+          if [[ "${{ matrix.kind }}" == rebuild ]]; then
+              echo "sha=$(git -C src rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          else
+              echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build settings
+        id: settings
+        env:
+          KIND: ${{ matrix.kind }}
+          CONTEXT: ${{ matrix.context }}
+          DOCKERFILE: ${{ matrix.dockerfile }}
+          BUILD_ARGS: ${{ matrix.build_args }}
+          BASE: ${{ matrix.base }}
+          OVERLAY_URL: ${{ matrix.overlay_url }}
+          OVERLAY_SHA256: ${{ matrix.overlay_sha256 }}
+        run: |
+          if [[ "$KIND" == rebuild ]]; then
+              echo "context=src/${CONTEXT}" >> "$GITHUB_OUTPUT"
+              echo "file=src/${CONTEXT}/${DOCKERFILE}" >> "$GITHUB_OUTPUT"
+              {
+                  echo "build_args<<EOF"
+                  printf '%s\n' "$BUILD_ARGS"
+                  echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+              {
+                  echo "labels<<EOF"
+                  echo "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+                  echo "org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}"
+                  echo "org.opencontainers.image.version=${{ matrix.tag }}"
+                  echo "org.opencontainers.image.title=${{ matrix.name }}"
+                  echo "rebuild.upstream=${{ matrix.git }}"
+                  echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+          else
+              echo "context=${CONTEXT}" >> "$GITHUB_OUTPUT"
+              echo "file=${CONTEXT}/${DOCKERFILE}" >> "$GITHUB_OUTPUT"
+              {
+                  echo "build_args<<EOF"
+                  printf 'BASE=%s\n' "$BASE"
+                  printf 'OVERLAY_URL=%s\n' "$OVERLAY_URL"
+                  printf 'OVERLAY_SHA256=%s\n' "$OVERLAY_SHA256"
+                  if [[ -n "$BUILD_ARGS" ]]; then
+                      printf '%s\n' "$BUILD_ARGS"
+                  fi
+                  echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+              {
+                  echo "labels<<EOF"
+                  echo "org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}"
+                  echo "org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}"
+                  echo "org.opencontainers.image.version=${{ matrix.tag }}"
+                  echo "org.opencontainers.image.title=${{ matrix.name }}"
+                  echo "overlay.base=${{ matrix.base }}"
+                  echo "overlay.tarball=${{ matrix.overlay_url }}"
+                  echo "EOF"
+              } >> "$GITHUB_OUTPUT"
+          fi
 
       - uses: docker/setup-buildx-action@v3
 
@@ -68,18 +129,13 @@ jobs:
       - id: build
         uses: docker/build-push-action@v6
         with:
-          context: src/${{ matrix.context }}
-          file: src/${{ matrix.context }}/${{ matrix.dockerfile }}
+          context: ${{ steps.settings.outputs.context }}
+          file: ${{ steps.settings.outputs.file }}
           platforms: ${{ matrix.platform }}
-          build-args: ${{ matrix.build_args }}
+          build-args: ${{ steps.settings.outputs.build_args }}
           provenance: false
           sbom: false
-          labels: |
-            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
-            org.opencontainers.image.revision=${{ steps.rev.outputs.sha }}
-            org.opencontainers.image.version=${{ matrix.tag }}
-            org.opencontainers.image.title=${{ matrix.name }}
-            rebuild.upstream=${{ matrix.git }}
+          labels: ${{ steps.settings.outputs.labels }}
           outputs: type=image,name=${{ matrix.image }},push-by-digest=true,name-canonical=true,push=true
           cache-from: type=gha,scope=${{ matrix.name }}-${{ matrix.platform_pair }}
           cache-to: type=gha,mode=max,scope=${{ matrix.name }}-${{ matrix.platform_pair }}
