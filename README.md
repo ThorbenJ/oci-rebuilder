@@ -63,4 +63,4 @@ The catalog repo is MIT. Overlay runtime images inherit the base image plus over
 | Image | Kind | Upstream / base | Platforms | Notes |
 |---|---|---|---|---|
 | `kanidm-admin` | rebuild | [zyrakq/kanidm-admin](https://github.com/zyrakq/kanidm-admin) `v1.0.1` | `linux/arm64` | customization features; no testcontainer crates |
-| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:4e345f13…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21a` | `linux/amd64` `linux/arm64` | `davix.so` on Fedora 45 / Samba 4.25.3; sambacc config at deploy time |
+| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:4e345f13…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21a` | `linux/amd64` `linux/arm64` | Samba in front of WebDAV (Nextcloud dialect + sidecar); SBINDIR helpers linked from libexec; sambacc at deploy. See [`images/samba-davix/README.md`](images/samba-davix/README.md) |

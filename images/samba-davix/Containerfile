@@ -19,6 +19,10 @@ RUN set -eux; \
     dnf -y install openssl3-libs libxml2_2.13; \
     dnf clean all; \
     ldconfig; \
+    for h in /usr/libexec/samba/samba-*; do \
+      ln -sf "$h" "/usr/bin/$(basename "$h")"; \
+    done; \
+    test -x /usr/bin/samba-dcerpcd; \
     mkdir -p /var/cache/vfs-davix; \
     chmod 1777 /var/cache/vfs-davix; \
     test -f /usr/lib64/samba/vfs/davix.so; \
