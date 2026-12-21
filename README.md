@@ -38,7 +38,7 @@ PROJECT_REF=v2026.12.21a
 PROJECT_PLATFORMS="linux/amd64 linux/arm64"
 PROJECT_TIMEOUT_MINUTES=30
 PROJECT_LATEST=true
-PROJECT_BASE=quay.io/samba.org/samba-server:default-fedora-any@sha256:130246d8aaa455c1267491fa7aa643cbc00dc2c6d0f84269cb15fee4e7305216
+PROJECT_BASE=quay.io/samba.org/samba-server:default-fedora-any@sha256:4e345f136a094a25ca2a0dd51cb750a9fa4dfaad5c992d610cde630163eed609
 PROJECT_OVERLAY_URL_TEMPLATE="https://github.com/ThorbenJ/smb-vfs-davix/releases/download/${PROJECT_REF}/vfs-davix-linux-__PAIR__.tar.gz"
 PROJECT_OVERLAY_SHA256_AMD64=7988dc517f9689a527f904f3271fd16445810f94acdf569f11fae1ca3b91da07
 PROJECT_OVERLAY_SHA256_ARM64=6d208fe5cc9f7e9fcd9193fad52f44670a769cc3f1246f7ef8256c23becf1619
@@ -63,4 +63,4 @@ The catalog repo is MIT. Overlay runtime images inherit the base image plus over
 | Image | Kind | Upstream / base | Platforms | Notes |
 |---|---|---|---|---|
 | `kanidm-admin` | rebuild | [zyrakq/kanidm-admin](https://github.com/zyrakq/kanidm-admin) `v1.0.1` | `linux/arm64` | customization features; no testcontainer crates |
-| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:130246d8…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21a` | `linux/amd64` `linux/arm64` | `davix.so` on Fedora 45 / Samba 4.25.3; sambacc config at deploy time |
+| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:4e345f13…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21a` | `linux/amd64` `linux/arm64` | `davix.so` on Fedora 45 / Samba 4.25.3; sambacc config at deploy time |
