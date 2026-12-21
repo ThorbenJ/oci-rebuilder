@@ -4,6 +4,8 @@ FROM ${BASE}
 
 ARG OVERLAY_URL
 ARG OVERLAY_SHA256
+ARG KUBECTL_URL
+ARG KUBECTL_SHA256
 
 USER root
 RUN set -eux; \
@@ -27,4 +29,13 @@ RUN set -eux; \
     chmod 1777 /var/cache/vfs-davix; \
     test -f /usr/lib64/samba/vfs/davix.so; \
     ldd /usr/lib64/samba/vfs/davix.so | tee /tmp/ldd.out; \
-    if grep -q 'not found' /tmp/ldd.out; then exit 1; fi
+    if grep -q 'not found' /tmp/ldd.out; then exit 1; fi; \
+    if [ -z "$KUBECTL_URL" ] || [ -z "$KUBECTL_SHA256" ]; then \
+      echo "KUBECTL_URL and KUBECTL_SHA256 are required" >&2; \
+      exit 1; \
+    fi; \
+    curl -fsSL -o /usr/bin/kubectl "$KUBECTL_URL"; \
+    echo "${KUBECTL_SHA256}  /usr/bin/kubectl" | sha256sum -c -; \
+    chmod 0755 /usr/bin/kubectl; \
+    test -x /usr/bin/kubectl; \
+    /usr/bin/kubectl version --client

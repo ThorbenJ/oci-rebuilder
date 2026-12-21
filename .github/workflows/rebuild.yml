@@ -75,6 +75,8 @@ jobs:
           BASE: ${{ matrix.base }}
           OVERLAY_URL: ${{ matrix.overlay_url }}
           OVERLAY_SHA256: ${{ matrix.overlay_sha256 }}
+          KUBECTL_URL: ${{ matrix.kubectl_url }}
+          KUBECTL_SHA256: ${{ matrix.kubectl_sha256 }}
         run: |
           if [[ "$KIND" == rebuild ]]; then
               echo "context=src/${CONTEXT}" >> "$GITHUB_OUTPUT"
@@ -101,6 +103,8 @@ jobs:
                   printf 'BASE=%s\n' "$BASE"
                   printf 'OVERLAY_URL=%s\n' "$OVERLAY_URL"
                   printf 'OVERLAY_SHA256=%s\n' "$OVERLAY_SHA256"
+                  printf 'KUBECTL_URL=%s\n' "$KUBECTL_URL"
+                  printf 'KUBECTL_SHA256=%s\n' "$KUBECTL_SHA256"
                   if [[ -n "$BUILD_ARGS" ]]; then
                       printf '%s\n' "$BUILD_ARGS"
                   fi
@@ -114,6 +118,7 @@ jobs:
                   echo "org.opencontainers.image.title=${{ matrix.name }}"
                   echo "overlay.base=${{ matrix.base }}"
                   echo "overlay.tarball=${{ matrix.overlay_url }}"
+                  echo "overlay.kubectl=${{ matrix.kubectl_url }}"
                   echo "EOF"
               } >> "$GITHUB_OUTPUT"
           fi

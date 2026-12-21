@@ -7,7 +7,7 @@ There is no `push` or schedule trigger. Edit the catalog, push the git remote yo
 The catalog has two recipes:
 
 - **rebuild** — clone an upstream git ref and build its Dockerfile (kanidm-admin).
-- **overlay** — `FROM` a digest-pinned base image, drop a release tarball on it, push the result (samba-davix).
+- **overlay** — `FROM` a digest-pinned base image, drop a release tarball on it (and optional extra bins such as kubectl), push the result (samba-davix).
 
 `PROJECT_KIND` defaults to `rebuild`. Overlay images do not accept the workflow **ref** override; bump pins in `images/<name>.sh` instead.
 
@@ -34,17 +34,20 @@ Drop `images/<name>.sh` plus `images/<name>/Containerfile`. The URL template mus
 ```bash
 PROJECT_NAME=samba-davix
 PROJECT_KIND=overlay
-PROJECT_REF=v2026.12.21a
+PROJECT_REF=v2026.12.21b
 PROJECT_PLATFORMS="linux/amd64 linux/arm64"
 PROJECT_TIMEOUT_MINUTES=30
 PROJECT_LATEST=true
 PROJECT_BASE=quay.io/samba.org/samba-server:default-fedora-any@sha256:2a3b46dc558611927865c8ae01abc9e2b73f5eaba7be7e5437be9b3e2b9e90dd
 PROJECT_OVERLAY_URL_TEMPLATE="https://github.com/ThorbenJ/smb-vfs-davix/releases/download/${PROJECT_REF}/vfs-davix-linux-__PAIR__.tar.gz"
-PROJECT_OVERLAY_SHA256_AMD64=7988dc517f9689a527f904f3271fd16445810f94acdf569f11fae1ca3b91da07
-PROJECT_OVERLAY_SHA256_ARM64=6d208fe5cc9f7e9fcd9193fad52f44670a769cc3f1246f7ef8256c23becf1619
+PROJECT_OVERLAY_SHA256_AMD64=e3f9bf83c1d41110f28807375f7a12979e69ab43654466512384090966b943f4
+PROJECT_OVERLAY_SHA256_ARM64=a97712ba63a462be27e1e1eb94dc7b57706638b16fcb32619c2b4f15f108f08f
+PROJECT_KUBECTL_URL_TEMPLATE="https://dl.k8s.io/release/v1.37.3/bin/linux/__PAIR__/kubectl"
+PROJECT_KUBECTL_SHA256_AMD64=9a1b55af2795b25dd288dbef62387db9b5530087ab918d28c6ad067f2e3cb07c
+PROJECT_KUBECTL_SHA256_ARM64=da160b41491cc5c5e575d78bb665810fb900f70fad666d834094b24ec56d304f
 ```
 
-Bump an overlay by editing `PROJECT_REF` and both sha256s, and `PROJECT_BASE` when the base digest moves. Then Actions → **Rebuild** → image name.
+Bump an overlay by editing `PROJECT_REF` and both tarball sha256s, kubectl pins when that binary moves, and `PROJECT_BASE` when the base digest moves. Then Actions → **Rebuild** → image name.
 
 `PROJECT_PLATFORMS` is a space-separated list (`linux/arm64`, `linux/amd64`). Each platform builds on a native GitHub-hosted runner (`ubuntu-24.04-arm` / `ubuntu-24.04`). The published name is `ghcr.io/<github-owner>/$PROJECT_NAME:$PROJECT_REF`.
 
@@ -56,11 +59,11 @@ The first push creates a private package even on a public repo. Set the package 
 
 A public GitHub repo is required for free ARM minutes.
 
-The catalog repo is MIT. Overlay runtime images inherit the base image plus overlay tarball licenses (samba-davix: samba-server, vfs_davix, davix+).
+The catalog repo is MIT. Overlay runtime images inherit the base image plus overlay tarball licenses (samba-davix: samba-server, vfs_davix, davix+, kubectl Apache-2.0).
 
 ## Catalog
 
 | Image | Kind | Upstream / base | Platforms | Notes |
 |---|---|---|---|---|
 | `kanidm-admin` | rebuild | [zyrakq/kanidm-admin](https://github.com/zyrakq/kanidm-admin) `v1.0.1` | `linux/arm64` | customization features; no testcontainer crates |
-| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:2a3b46dc…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21a` | `linux/amd64` `linux/arm64` | Samba in front of WebDAV (Nextcloud dialect + sidecar); SBINDIR helpers linked from libexec; sambacc at deploy. See [`images/samba-davix/README.md`](images/samba-davix/README.md) |
+| `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:2a3b46dc…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21b` + kubectl `v1.37.3` | `linux/amd64` `linux/arm64` | Samba in front of WebDAV (Nextcloud dialect + k8s sidecar); `/usr/bin/kubectl`; SBINDIR helpers linked from libexec; sambacc at deploy. See [`images/samba-davix/README.md`](images/samba-davix/README.md) |

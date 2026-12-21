@@ -27,6 +27,8 @@ reset_project() {
     unset PROJECT_PLATFORMS PROJECT_TIMEOUT_MINUTES PROJECT_LATEST PROJECT_BUILD_ARGS
     unset PROJECT_KIND PROJECT_BASE PROJECT_OVERLAY_URL_TEMPLATE
     unset PROJECT_OVERLAY_SHA256_AMD64 PROJECT_OVERLAY_SHA256_ARM64
+    unset PROJECT_KUBECTL_URL_TEMPLATE
+    unset PROJECT_KUBECTL_SHA256_AMD64 PROJECT_KUBECTL_SHA256_ARM64
 }
 
 build_json='[]'
@@ -80,6 +82,14 @@ for f in "${files[@]}"; do
                 printf '%s: PROJECT_OVERLAY_URL_TEMPLATE must contain __PAIR__\n' "$f" >&2
                 exit 1
             fi
+            if [[ -n "${PROJECT_KUBECTL_URL_TEMPLATE-}" ]]; then
+                if [[ "$PROJECT_KUBECTL_URL_TEMPLATE" != *__PAIR__* ]]; then
+                    printf '%s: PROJECT_KUBECTL_URL_TEMPLATE must contain __PAIR__\n' "$f" >&2
+                    exit 1
+                fi
+                : "${PROJECT_KUBECTL_SHA256_AMD64:?$f: PROJECT_KUBECTL_SHA256_AMD64 is required}"
+                : "${PROJECT_KUBECTL_SHA256_ARM64:?$f: PROJECT_KUBECTL_SHA256_ARM64 is required}"
+            fi
             ;;
         *)
             printf '%s: unknown PROJECT_KIND=%s (rebuild or overlay)\n' "$f" "$PROJECT_KIND" >&2
@@ -122,6 +132,8 @@ for f in "${files[@]}"; do
         arch_pair=${plat##*/}
         overlay_url=""
         overlay_sha256=""
+        kubectl_url=""
+        kubectl_sha256=""
         if [[ "$PROJECT_KIND" == overlay ]]; then
             overlay_url=${PROJECT_OVERLAY_URL_TEMPLATE//__PAIR__/${arch_pair}}
             case "$arch_pair" in
@@ -132,6 +144,17 @@ for f in "${files[@]}"; do
                     exit 1
                     ;;
             esac
+            if [[ -n "${PROJECT_KUBECTL_URL_TEMPLATE-}" ]]; then
+                kubectl_url=${PROJECT_KUBECTL_URL_TEMPLATE//__PAIR__/${arch_pair}}
+                case "$arch_pair" in
+                    amd64) kubectl_sha256=$PROJECT_KUBECTL_SHA256_AMD64 ;;
+                    arm64) kubectl_sha256=$PROJECT_KUBECTL_SHA256_ARM64 ;;
+                    *)
+                        printf '%s: no kubectl sha256 for platform %s\n' "$f" "$plat" >&2
+                        exit 1
+                        ;;
+                esac
+            fi
         fi
         build_json=$(
             jq -c \
@@ -151,7 +174,9 @@ for f in "${files[@]}"; do
                 --arg base "${PROJECT_BASE-}" \
                 --arg overlay_url "$overlay_url" \
                 --arg overlay_sha256 "$overlay_sha256" \
-                '. + [{name:$name, kind:$kind, git:$git, ref:$ref, dockerfile:$dockerfile, context:$context, platform:$platform, platform_pair:$platform_pair, runner:$runner, timeout_minutes:$timeout_minutes, build_args:$build_args, image:$image, tag:$tag, base:$base, overlay_url:$overlay_url, overlay_sha256:$overlay_sha256}]' \
+                --arg kubectl_url "$kubectl_url" \
+                --arg kubectl_sha256 "$kubectl_sha256" \
+                '. + [{name:$name, kind:$kind, git:$git, ref:$ref, dockerfile:$dockerfile, context:$context, platform:$platform, platform_pair:$platform_pair, runner:$runner, timeout_minutes:$timeout_minutes, build_args:$build_args, image:$image, tag:$tag, base:$base, overlay_url:$overlay_url, overlay_sha256:$overlay_sha256, kubectl_url:$kubectl_url, kubectl_sha256:$kubectl_sha256}]' \
                 <<<"$build_json"
         )
     done
