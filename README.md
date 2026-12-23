@@ -6,8 +6,8 @@ There is no `push` or schedule trigger. Edit the catalog, push the git remote yo
 
 The catalog has two recipes:
 
-- **rebuild** — clone an upstream git ref and build its Dockerfile (kanidm-admin).
-- **overlay** — `FROM` a digest-pinned base image, drop a release tarball on it (and optional extra bins such as kubectl), push the result (samba-davix).
+- **rebuild** — clone an upstream git ref and build its Dockerfile (kanidm-admin, vaultwarden). Optional `images/<name>/*.patch` are `git apply`'d after clone, in lexical order; a hunk mismatch fails the job. Pin `PROJECT_REF` and refresh patches on tag bumps.
+- **overlay** — `FROM` a digest-pinned base image, drop a release tarball on it (and optional extra bins such as kubectl), push the result (samba-davix). Overlay images are not patched.
 
 `PROJECT_KIND` defaults to `rebuild`. Overlay images do not accept the workflow **ref** override; bump pins in `images/<name>.sh` instead.
 
@@ -26,6 +26,8 @@ PROJECT_TIMEOUT_MINUTES=120
 PROJECT_LATEST=true
 PROJECT_BUILD_ARGS="CARGO_BUILD_FLAGS=--no-default-features --features customization"
 ```
+
+Optional `images/<name>/*.patch` (unified diffs from the upstream tree) are applied after clone. A mismatch fails the job; bump `PROJECT_REF` and the patches together.
 
 ## Add an overlay
 
@@ -59,11 +61,12 @@ The first push creates a private package even on a public repo. Set the package 
 
 A public GitHub repo is required for free ARM minutes.
 
-The catalog repo is MIT. Overlay runtime images inherit the base image plus overlay tarball licenses (samba-davix: samba-server, vfs_davix, davix+, kubectl Apache-2.0).
+The catalog repo is MIT. Overlay runtime images inherit the base image plus overlay tarball licenses (samba-davix: samba-server, vfs_davix, davix+, kubectl Apache-2.0). The vaultwarden image is AGPL-3.0-only.
 
 ## Catalog
 
 | Image | Kind | Upstream / base | Platforms | Notes |
 |---|---|---|---|---|
 | `kanidm-admin` | rebuild | [zyrakq/kanidm-admin](https://github.com/zyrakq/kanidm-admin) `v1.0.1` | `linux/arm64` | customization features; no testcontainer crates |
+| `vaultwarden` | rebuild | [dani-garcia/vaultwarden](https://github.com/dani-garcia/vaultwarden) `1.38.0` debian-slim | `linux/amd64` `linux/arm64` | `DB=sqlite,mysql,postgresql,s3`; AWS SDK credential chain patched out. See [`images/vaultwarden/README.md`](images/vaultwarden/README.md) |
 | `samba-davix` | overlay | `quay.io/samba.org/samba-server:default-fedora-any` `@sha256:2a3b46dc…` + [smb-vfs-davix](https://github.com/ThorbenJ/smb-vfs-davix) `v2026.12.21b` + kubectl `v1.37.3` | `linux/amd64` `linux/arm64` | Samba in front of WebDAV (Nextcloud dialect + k8s sidecar); `/usr/bin/kubectl`; SBINDIR helpers linked from libexec; sambacc at deploy. See [`images/samba-davix/README.md`](images/samba-davix/README.md) |

@@ -56,6 +56,24 @@ jobs:
           GIT_TERMINAL_PROMPT: '0'
         run: git clone --depth 1 --branch "${{ matrix.ref }}" "${{ matrix.git }}" src
 
+      - name: Apply catalog patches
+        if: matrix.kind == 'rebuild'
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          repo_root=$(pwd)
+          patches=("$repo_root"/images/${{ matrix.name }}/*.patch)
+          if ((${#patches[@]} == 0)); then
+              echo "no patches for ${{ matrix.name }}"
+              exit 0
+          fi
+          for p in "${patches[@]}"; do
+              git -C src apply --verbose --check "$p"
+          done
+          for p in "${patches[@]}"; do
+              git -C src apply --verbose "$p"
+          done
+
       - name: Revision
         id: rev
         run: |
